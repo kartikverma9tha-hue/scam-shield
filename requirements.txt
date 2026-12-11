@@ -1,0 +1,8 @@
+streamlit
+pdfplumber
+python-whois
+tldextract
+google-genai
+python-dotenv
+gtts
+pillow
