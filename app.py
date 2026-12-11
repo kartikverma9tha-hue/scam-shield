@@ -3,6 +3,7 @@ Run with:  streamlit run app.py
 Works fully without an API key (rules + domain + radar).
 With a Gemini key in .env, AI analysis and screenshot reading are enabled.
 """
+import html
 import io
 import os
 
@@ -82,9 +83,46 @@ def summary_text(verdict, trust, flags):
     return "\n".join(lines)
 
 
-st.set_page_config(page_title="Scam Shield", page_icon="🛡️")
-st.title("🛡️ Scam Shield")
-st.write("Paste any suspicious message or offer — **know within 10 seconds whether it is a scam or genuine.**")
+st.set_page_config(page_title="Scam Shield", page_icon="🛡️",
+                   layout="centered", initial_sidebar_state="collapsed")
+
+# Presentation only: responsive sizing so the page also reads well on mobile.
+st.markdown(
+    """
+    <style>
+    .block-container {padding-top: 2rem; padding-left: 1rem; padding-right: 1rem;}
+    .ss-title {text-align: center; font-size: clamp(34px, 9vw, 52px);
+               font-weight: 800; line-height: 1.1; margin-bottom: 4px;}
+    .ss-tagline {text-align: center; font-size: clamp(15px, 4vw, 18px);
+                 color: gray; margin-bottom: 2px;}
+    .ss-team {text-align: center; font-size: 14px; color: gray; margin-bottom: 8px;}
+    .ss-score {text-align: center; border-radius: 16px; padding: 18px 10px;
+               margin: 10px 0 16px 0; border: 2px solid;}
+    .ss-score .num {font-size: clamp(44px, 14vw, 68px); font-weight: 800; line-height: 1;}
+    .ss-score .label {font-size: clamp(18px, 5vw, 24px); font-weight: 700;}
+    .ss-flag {background: rgba(220, 53, 69, 0.08); border-left: 4px solid #dc3545;
+              border-radius: 8px; padding: 10px 14px; margin-bottom: 10px;
+              overflow-wrap: break-word;}
+    .ss-flag .why {font-size: 13px; color: gray; margin-top: 2px;}
+    div[data-testid="stButton"] button {width: 100%; min-height: 48px;
+                                        white-space: normal; height: auto;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown('<div class="ss-title">🛡️ Scam Shield</div>', unsafe_allow_html=True)
+st.markdown(
+    '<div class="ss-tagline">Paste any suspicious message or offer — know within '
+    '10 seconds whether it is a scam or genuine.</div>',
+    unsafe_allow_html=True,
+)
+st.markdown(
+    '<div class="ss-team">Team: Kartik &nbsp;•&nbsp; Rakshit &nbsp;•&nbsp; '
+    'Haider &nbsp;•&nbsp; Shruti</div>',
+    unsafe_allow_html=True,
+)
+st.divider()
 
 if "text" not in st.session_state:
     st.session_state.text = ""
@@ -92,11 +130,14 @@ if "category" not in st.session_state:
     st.session_state.category = "Internship / Job Offer"
 
 st.caption("Try a ready-made demo sample (one click fills the form):")
-cols = st.columns(len(SAMPLES))
-for col, (name, (cat, sample_text)) in zip(cols, SAMPLES.items()):
-    if col.button(name):
-        st.session_state.text = sample_text
-        st.session_state.category = [k for k, v in CATEGORIES.items() if v == cat][0]
+# Two buttons per row so the labels stay readable on a mobile screen.
+sample_items = list(SAMPLES.items())
+for row_start in range(0, len(sample_items), 2):
+    cols = st.columns(2)
+    for col, (name, (cat, sample_text)) in zip(cols, sample_items[row_start:row_start + 2]):
+        if col.button(name, use_container_width=True):
+            st.session_state.text = sample_text
+            st.session_state.category = [k for k, v in CATEGORIES.items() if v == cat][0]
 
 category_label = st.selectbox("What would you like to check?", list(CATEGORIES),
                               index=list(CATEGORIES).index(st.session_state.category))
@@ -114,7 +155,7 @@ if uploaded is not None:
 text = st.text_area("Paste the message / offer letter here", value=st.session_state.text, height=180)
 st.session_state.text = text
 
-if st.button("🔍 Check Now", type="primary"):
+if st.button("🔍 Check Now", type="primary", use_container_width=True):
     if not text.strip():
         st.warning("Please paste a message first, or use one of the demo samples above.")
     else:
@@ -136,20 +177,34 @@ if st.button("🔍 Check Now", type="primary"):
         trust = 100 - risk
         if trust >= 70:
             verdict, icon = "Likely Safe", "🟢"
+            score_color, score_bg = "#198754", "rgba(25, 135, 84, 0.10)"
         elif trust >= 40:
             verdict, icon = "Suspicious", "🟡"
+            score_color, score_bg = "#b58900", "rgba(255, 193, 7, 0.14)"
         else:
             verdict, icon = "Likely a Scam", "🔴"
+            score_color, score_bg = "#dc3545", "rgba(220, 53, 69, 0.10)"
 
         st.session_state.result = (verdict, trust, flags, category)
-        st.header(f"{icon} {verdict}")
-        st.metric("Trust Score", f"{trust} / 100")
+        st.markdown(
+            f'<div class="ss-score" style="color: {score_color}; '
+            f'background: {score_bg}; border-color: {score_color};">'
+            f'<div class="label">{icon} {html.escape(verdict)}</div>'
+            f'<div class="num">{trust}<span style="font-size: 0.45em;"> / 100</span></div>'
+            f'<div>Trust Score</div></div>',
+            unsafe_allow_html=True,
+        )
         st.progress(trust / 100)
 
         if flags:
-            st.subheader("Red flags found:")
+            st.subheader("🚩 Red flags found:")
             for f in flags:
-                st.error(f"**{f['flag']}** (risk {f['risk']}) — {f['explain']}")
+                st.markdown(
+                    f'<div class="ss-flag"><b>🚩 {html.escape(str(f["flag"]))}</b> '
+                    f'<span style="color: gray;">(risk {f["risk"]})</span>'
+                    f'<div class="why">{html.escape(str(f["explain"]))}</div></div>',
+                    unsafe_allow_html=True,
+                )
         else:
             st.success("No red flags found.")
 
@@ -163,7 +218,7 @@ if st.button("🔍 Check Now", type="primary"):
         st.session_state.summary = summary
 
 if st.session_state.get("summary"):
-    if st.button("🔊 Listen to summary"):
+    if st.button("🔊 Listen to summary", use_container_width=True):
         try:
             from gtts import gTTS
             buf = io.BytesIO()
@@ -172,7 +227,7 @@ if st.session_state.get("summary"):
         except Exception:
             st.warning("Voice playback needs an internet connection. You can read the summary above instead.")
 
-if st.session_state.get("result") and st.button("🚨 Report as Scam (Scam Radar)"):
+if st.session_state.get("result") and st.button("🚨 Report as Scam (Scam Radar)", use_container_width=True):
     n = report_scam(st.session_state.text, note=st.session_state.result[0])
     if n:
         st.success(f"Reported successfully ({n} identifier(s) recorded). Checking the same details again will now trigger a Scam Radar alert.")
